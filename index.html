@@ -1283,6 +1283,7 @@ div:has(> #quizProgressBar),div:has(> #fcProgressBar){background:var(--conduit)!
   #homeScreen .welcome-copy h2{font-size:1.1rem;margin:0}
 }
 </style>
+<style id="ehSkip">#quizScreen:has(#quizFeedback:not(.hidden)) #quizSkipBtn{display:none}</style>
 </head>
 <body class="min-h-screen p-4 md:p-8">
 <!-- ЗУМ КАРТИНОК -->
@@ -1322,7 +1323,7 @@ div:has(> #quizProgressBar),div:has(> #fcProgressBar){background:var(--conduit)!
         <span class="quick-ref-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h.01"/></svg></span><span class="hidden md:inline">Кальк</span>
     </button>
     <button class="status-pill" id="soundToggleBtn" type="button" onclick="toggleSound()" title="Звук увімкнений — натисніть, щоб вимкнути" aria-label="Вимкнути звук" aria-pressed="true"><span id="soundIcon" aria-hidden="true">🔊</span> <span>Звук</span></button>
-    <span class="build-stamp">VERSION 8.9.3</span>
+    <span class="build-stamp">VERSION 8.10.0</span>
 </div></header><div class="app-content" id="appContent"><div class="home-dashboard" id="homeScreen"><section class="welcome-card"><div class="welcome-copy"><span class="welcome-kicker">ELECTRICIAN · STUDY WORKSPACE</span><h2>Питання, модулі та довідник</h2><p>Матеріали з електричної теорії, електричних кіл і систем керування.</p></div><div aria-hidden="true" class="welcome-art"><div class="welcome-art-icon">⚡</div><span>DC · AC · RLC · CONTROLS</span></div></section><section aria-live="polite" class="resume-session-panel hidden" id="resumeSessionPanel"></section><div class="home-stats" id="homeStats">
 <div class="metric-card metric-streak">
 <p class="text-gray-400 text-xs md:text-sm uppercase tracking-wider font-bold">Поточна серія</p>
@@ -2158,7 +2159,7 @@ async function backupReminder(){try{
         let currentAnswerState = null, currentDraftAnswer = '', currentSessionAnswers = [], sessionStartedAt = 0, examEndsAt = null, isRestoringSession = false;
         let examAnswers = {}, examFlags = new Set();
         // Prevent duplicate grading/completion from rapid taps or timer/submit races.
-        let sessionFinalized = false, examSubmitInProgress = false;
+        let sessionFinalized = false, examSubmitInProgress = false, skippedCount = 0;
         let lastQuestionAdvanceAt = 0, lastFlashcardGradeAt = 0;
         let statsRangeDays = 30;
         let returnToQuizAfterEdit = false;
@@ -2184,7 +2185,7 @@ async function backupReminder(){try{
         function initializeTrackedSession(mode) {
             currentMode = mode; currentQIndex = 0; score = 0; userMistakes = [];
             currentAnswerState = null; currentDraftAnswer = ''; currentSessionAnswers = []; sessionStartedAt = Date.now(); examEndsAt = null; examTimeLeft = 0; examAnswers = {}; examFlags = new Set();
-            sessionFinalized = false; examSubmitInProgress = false; lastQuestionAdvanceAt = 0; lastFlashcardGradeAt = 0;
+            sessionFinalized = false; examSubmitInProgress = false; lastQuestionAdvanceAt = 0; lastFlashcardGradeAt = 0; skippedCount = 0;
             localStorage.removeItem(ACTIVE_SESSION_KEY);
         }
         function recordAnswerEvent(q, isCorrect, mode = currentMode) {
@@ -2198,7 +2199,7 @@ async function backupReminder(){try{
             const session = {
                 version: 1, mode: currentMode, period: activePeriod, questions: currentQuizQuestions.map(q => String(q.id)), currentQIndex, score,
                 userMistakes: userMistakes.map(m => ({ questionId: String(m.q.id), sel: m.sel })), currentAnswerState, currentDraftAnswer, currentSessionAnswers, startedAt: sessionStartedAt, savedAt: Date.now(),
-                examPassTarget, examEndsAt, examAnswers, examFlags: Array.from(examFlags)
+                examPassTarget, examEndsAt, examAnswers, examFlags: Array.from(examFlags), skippedCount
             };
             try { localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session)); }
             catch (error) { console.warn('Не вдалося зберегти поточну сесію.', error); }
@@ -2227,7 +2228,7 @@ async function backupReminder(){try{
             }
             if (!['quiz','exam','smart','retry','flashcards'].includes(saved.mode)) { appAlert('Цей тип сесії більше не підтримується.'); return; }
             clearInterval(examInterval);
-            sessionFinalized = false; examSubmitInProgress = false; lastQuestionAdvanceAt = 0; lastFlashcardGradeAt = 0;
+            sessionFinalized = false; examSubmitInProgress = false; lastQuestionAdvanceAt = 0; lastFlashcardGradeAt = 0; skippedCount = 0;
             currentMode = saved.mode; activePeriod = VALID_PERIODS.includes(saved.period) ? saved.period : activePeriod;
             localStorage.setItem('quiz_active_period', activePeriod);
             const questionById = new Map(questions.map(q => [String(q.id), q]));
@@ -2240,7 +2241,7 @@ async function backupReminder(){try{
             userMistakes = Array.isArray(saved.userMistakes) ? saved.userMistakes.map(m => ({ q: m.q || questionById.get(String(m.questionId)), sel: m.sel || '' })).filter(m => m.q) : [];
             currentSessionAnswers = Array.isArray(saved.currentSessionAnswers) ? saved.currentSessionAnswers : [];
             currentAnswerState = saved.currentAnswerState || null; currentDraftAnswer = typeof saved.currentDraftAnswer === 'string' ? saved.currentDraftAnswer : ''; sessionStartedAt = Number(saved.startedAt) || Date.now();
-            examPassTarget = Number(saved.examPassTarget) || 70; examEndsAt = Number(saved.examEndsAt) || null; examAnswers = (saved.examAnswers && typeof saved.examAnswers === 'object') ? saved.examAnswers : {}; examFlags = new Set(Array.isArray(saved.examFlags) ? saved.examFlags : []);
+            examPassTarget = Number(saved.examPassTarget) || 70; examEndsAt = Number(saved.examEndsAt) || null; examAnswers = (saved.examAnswers && typeof saved.examAnswers === 'object') ? saved.examAnswers : {}; examFlags = new Set(Array.isArray(saved.examFlags) ? saved.examFlags : []); skippedCount = Number(saved.skippedCount) || 0;
             examTimeLeft = examEndsAt ? Math.max(0, Math.ceil((examEndsAt - Date.now()) / 1000)) : 0;
             updatePeriodTabsUI();
             document.getElementById('quizFeedback').classList.add('hidden');
@@ -3763,7 +3764,25 @@ async function autoSyncOnLoad() {
                 mk('▶', () => { if (currentQIndex < currentQuizQuestions.length - 1) { currentQIndex++; loadNextQuestion(); } else examNavigator(); });
                 optCont.appendChild(bar);
             }
+            if (currentMode !== 'exam') {
+                const w = document.createElement('div'); w.className = 'mt-3';
+                const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'quizSkipBtn'; sb.className = 'btn-secondary w-full py-3 rounded text-sm';
+                sb.textContent = '⏭ Пропустити (не рахувати)' + (skippedCount ? ` · пропущено: ${skippedCount}` : ''); sb.onclick = skipQuestion; w.appendChild(sb); optCont.appendChild(w);
+            }
             if (!isRestoringSession) persistActiveSession();
+        }
+
+        // Skip: question leaves this session; no score, stats, mistakes or SRS change.
+        function skipQuestion() {
+            const fb = document.getElementById('quizFeedback');
+            if (sessionFinalized || currentMode === 'exam' || currentQIndex >= currentQuizQuestions.length || (fb && !fb.classList.contains('hidden'))) return;
+            const now = Date.now(); if (now - lastQuestionAdvanceAt < 350) return; lastQuestionAdvanceAt = now;
+            skippedCount++; currentAnswerState = null; currentDraftAnswer = ''; currentQIndex++; loadNextQuestion();
+        }
+        function skipFlashcard() {
+            if (sessionFinalized || currentQIndex >= currentQuizQuestions.length) return;
+            const now = Date.now(); if (now - lastFlashcardGradeAt < 350) return; lastFlashcardGradeAt = now;
+            skippedCount++; currentQIndex++; persistActiveSession(); loadNextFlashcard();
         }
 
         function processAnswer(isCorrect, qObj, selText, btnEl) {
@@ -3826,6 +3845,9 @@ async function autoSyncOnLoad() {
             document.getElementById('fcEditBtn').classList.toggle('hidden', !isAdmin);
             document.getElementById('fcReportBtn').classList.toggle('hidden', !!q.isCustom);
 
+            let fsk = document.getElementById('fcSkipBtn');
+            if (!fsk) { fsk = document.createElement('button'); fsk.id = 'fcSkipBtn'; fsk.type = 'button'; fsk.className = 'btn-secondary w-full py-3 rounded mt-3'; fsk.onclick = skipFlashcard; document.getElementById('fcCard').insertAdjacentElement('afterend', fsk); }
+            fsk.textContent = '⏭ Пропустити (не рахувати)' + (skippedCount ? ` · пропущено: ${skippedCount}` : '');
             updateFavoriteUI(q.id);
             const imgEl = document.getElementById('fcImage'); (q.imageUrl && /^https?:\/\//i.test(q.imageUrl)) ? (imgEl.src = q.imageUrl, imgEl.classList.remove('hidden')) : (imgEl.removeAttribute('src'), imgEl.classList.add('hidden'));
             document.getElementById('fcAnswerBox').classList.add('hidden'); document.getElementById('fcTapHint').classList.remove('hidden');
@@ -3858,13 +3880,13 @@ async function autoSyncOnLoad() {
             const finalPerc = currentMode === 'exam' ? (finalTotal ? Math.round(score / finalTotal * 100) : 0) : (answeredCount ? Math.round(score / answeredCount * 100) : 0);
             const breakdown = {};
             currentSessionAnswers.forEach(item => { const key = `${item.category || 'Без категорії'}|||${item.subCategory || 'Загальні'}`; if (!breakdown[key]) breakdown[key] = { category: item.category || 'Без категорії', subCategory: item.subCategory || 'Загальні', total: 0, correct: 0 }; breakdown[key].total++; if (item.correct) breakdown[key].correct++; });
-            if (finalTotal > 0 && sessionStartedAt) {
+            if (finalTotal > 0 && sessionStartedAt && answeredCount > 0) {
                 learningSessions.push({ date: completedAt, period: activePeriod, mode: currentMode, score, total: finalTotal, answered: answeredCount, perc: finalPerc, durationSeconds: Math.max(0, Math.round((completedAt - sessionStartedAt) / 1000)), targetPass: currentMode === 'exam' ? examPassTarget : null, breakdown: Object.values(breakdown) });
                 if (learningSessions.length > 300) learningSessions = learningSessions.slice(-300);
             }
             localStorage.removeItem(ACTIVE_SESSION_KEY); renderResumeSessionCard(); examEndsAt = null; currentAnswerState = null; currentDraftAnswer = ''; sessionStartedAt = 0;
             saveData();
-            if (currentMode === 'quiz' || currentMode === 'exam' || currentMode === 'smart') { appStats.totalQuizzes++; saveData(); }
+            if (currentMode === 'quiz' || currentMode === 'exam' || currentMode === 'smart') { if (answeredCount > 0) appStats.totalQuizzes++; saveData(); }
             showScreen('resultScreen'); const rTitle = document.getElementById('resultTitle'); const smartReview = document.getElementById('smartWorkoutReview'); smartReview.classList.add('hidden');
             if (currentMode === 'exam') {
                 const percent = Math.round((score / currentQuizQuestions.length) * 100);
@@ -3872,11 +3894,11 @@ async function autoSyncOnLoad() {
                 saveData(); let passed = percent >= examPassTarget; rTitle.innerText = passed ? "🎓 Екзамен Складено!" : "🎓 Екзамен Провалено"; rTitle.className = passed ? "text-3xl font-bold mb-4 text-green-500" : "text-3xl font-bold mb-4 text-red-500"; document.getElementById('scoreText').innerText = `${score} з ${currentQuizQuestions.length} (${percent}%)`;
             } else {
                 rTitle.innerText = currentMode === 'smart' ? "🧠 Тренування завершено!" : (currentMode === 'retry' ? "🔄 Робота над помилками завершена!" : "Сесію завершено!"); 
-                rTitle.className = "text-3xl font-bold mb-4 text-indigo-400"; document.getElementById('scoreText').innerText = `${score} з ${currentQuizQuestions.length}`;
+                rTitle.className = "text-3xl font-bold mb-4 text-indigo-400"; document.getElementById('scoreText').innerText = (answeredCount ? `${score} з ${answeredCount}` : 'Усі питання пропущено') + (skippedCount ? ` · пропущено: ${skippedCount}` : '');
                 if (currentMode === 'smart') {
-                    let catResults = {}; currentQuizQuestions.forEach(q => { let cat = q.category || 'Інше'; if (!catResults[cat]) catResults[cat] = { total: 0, wrong: 0 }; catResults[cat].total++; });
+                    let catResults = {}; currentSessionAnswers.forEach(it => { let cat = it.category || 'Інше'; if (!catResults[cat]) catResults[cat] = { total: 0, wrong: 0 }; catResults[cat].total++; });
                     userMistakes.forEach(m => { catResults[m.q.category || 'Інше'].wrong++; });
-                    let html = `<p class="text-gray-300 mb-3">Усього питань у тренуванні: <b>${currentQuizQuestions.length}</b>.</p>`;
+                    let html = `<p class="text-gray-300 mb-3">Відповіли: <b>${answeredCount}</b> з ${currentQuizQuestions.length}${skippedCount ? ` (пропущено: ${skippedCount})` : ''}.</p>`;
                     Object.keys(catResults).forEach(c => { let w = catResults[c].wrong; let t = catResults[c].total; let ok = t - w; html += `• <b>${escapeHtml(c)}:</b> вірно ${ok} з ${t} ${w > 0 ? `<span class="text-red-400">(помилок: ${w})</span>` : '✅'}<br>`; });
                     document.getElementById('smartWorkoutText').innerHTML = html; smartReview.classList.remove('hidden');
                 }
